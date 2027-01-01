@@ -1,0 +1,158 @@
+name: Mechanical
+
+# Generates the printed parts and the label of the enclosure on every change under
+# mechanical/, and checks the enclosure against the PCB.
+# Pushing a tag mech-v<version> (for example mech-v1.0) also publishes a release.
+
+on:
+  push:
+    branches: [main, 'feature/**']
+    tags: ['mech-v*']
+    paths:
+      - 'mechanical/**'
+      - '.github/workflows/mechanical.yml'
+  pull_request:
+    paths:
+      - 'mechanical/**'
+      - '.github/workflows/mechanical.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  # PCB release whose STEP export the enclosure is checked against
+  PCB_RELEASE: pcb-v1.1
+
+jobs:
+  build:
+    name: CAD export
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - name: Checkout the repository
+        uses: actions/checkout@v7.0.1
+
+      - name: Resolve version
+        id: version
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/mech-v* ]]; then
+            version="${GITHUB_REF_NAME#mech-v}"
+          else
+            version="dev-${GITHUB_SHA::7}"
+          fi
+          test -n "$version"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "Version: $version"
+
+      - name: Setup Python
+        uses: actions/setup-python@v7.1.0
+        with:
+          python-version: '3.12'
+
+      - name: Install build123d, the renderer and the label tools
+        # Same versions as the devcontainer (Dockerfile). OSMesa lets VTK render
+        # the previews without a display; rsvg-convert makes the label PDF.
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y fonts-liberation libosmesa6 librsvg2-bin
+          pip install build123d==0.13.0 vtk==9.7.2
+
+      - name: Download the PCB STEP
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download "$PCB_RELEASE" --pattern '*.step' --dir pcb
+
+      - name: Export enclosure and check its fit
+        run: python mechanical/enclosure/enclosure.py pcb/*.step
+
+      - name: Generate label
+        env:
+          # printed on the sheet, to match it to its release
+          MECH_VERSION: ${{ steps.version.outputs.version }}
+        run: python mechanical/enclosure/print_label.py
+
+      - name: Render previews
+        run: python mechanical/render_previews.py pcb/*.step
+
+      - name: Collect release assets
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          mkdir -p dist
+          # <part>.<ext> becomes <part>-<version>.<ext>
+          for file in mechanical/*/out/*.step \
+                      mechanical/*/out/*.stl \
+                      mechanical/*/out/*.pdf \
+                      mechanical/*/out/*.png; do
+            name=$(basename "$file")
+            cp "$file" "dist/${name%.*}-${VERSION}.${name##*.}"
+          done
+          (cd dist && sha256sum * > SHA256SUMS.txt)
+          ls -la dist
+
+      - name: Upload mechanical files
+        uses: actions/upload-artifact@v7.0.0
+        with:
+          name: mechanical-${{ steps.version.outputs.version }}
+          path: dist/
+          if-no-files-found: error
+
+  release:
+    name: Release
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/mech-v')
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout the repository
+        uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0 # history and tags, for the changelog
+
+      - name: Download mechanical files
+        uses: actions/download-artifact@v8.0.1
+        with:
+          name: mechanical-${{ needs.build.outputs.version }}
+          path: dist
+
+      - name: Write release notes
+        env:
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          # Changes under mechanical/ since the previous mechanical release.
+          previous=$(git describe --tags --abbrev=0 --match 'mech-v*' "${GITHUB_REF_NAME}^" 2>/dev/null || true)
+          url="https://github.com/${GITHUB_REPOSITORY}/releases/download/${GITHUB_REF_NAME}"
+          img() { echo "![$1](${url}/$1-${VERSION}.png)"; }
+          {
+            echo "| Closed | Open |"
+            echo "| --- | --- |"
+            echo "| $(img enclosure_closed) | $(img enclosure_open) |"
+            echo
+            echo "## Files"
+            echo
+            echo "- \`.stl\`: printed parts, already in print orientation"
+            echo "- \`.step\`: the same parts as solids, plus the assembly"
+            echo "- \`enclosure_label.pdf\`: 1:1 label for the lid on A4; print at 100 % / 'Actual size'"
+            echo "- \`.png\`: the previews above and the label"
+            echo
+            echo "The enclosure is checked against the STEP export of the \`${PCB_RELEASE}\` board."
+            echo
+            echo "## Changes"
+            echo
+            git log --no-merges --pretty='- %s (%h)' "${previous:+${previous}..}${GITHUB_REF_NAME}" -- mechanical/
+          } > notes.md
+          cat notes.md
+
+      - name: Release to GitHub
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/* \
+            --verify-tag \
+            --title "Mechanical $VERSION" \
+            --notes-file notes.md \
+            --latest=false

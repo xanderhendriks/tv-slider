@@ -5,11 +5,28 @@ RUN <<EOF
     apt-get update
     apt-get install -y \
         clang-format \
+        fonts-liberation \
+        libgl1 \
+        libosmesa6 \
+        librsvg2-bin \
         locales \
         sudo \
         udev
     locale-gen en_US.UTF-8
     update-locale LANG=en_US.UTF-8
+EOF
+
+# CAD toolchain for mechanical/: build123d and VTK (same versions as the
+# mechanical workflow; VTK renders the previews through OSMesa, libosmesa6
+# above) and the OCP CAD Viewer bridge. It lives in its own virtual
+# environment because every shell activates the ESP-IDF Python environment,
+# whose pinned packages it must not disturb. Run the scripts with cad-python.
+# librsvg2-bin and fonts-liberation (above) turn the label SVG into a PDF.
+RUN <<EOF
+    python3 -m venv /opt/cad
+    /opt/cad/bin/pip install --no-cache-dir build123d==0.13.0 vtk==9.7.2 ocp_vscode==4.3.0
+    printf '#!/bin/sh\nexec /opt/cad/bin/python "$@"\n' > /usr/local/bin/cad-python
+    chmod 0755 /usr/local/bin/cad-python
 EOF
 
 RUN <<EOF

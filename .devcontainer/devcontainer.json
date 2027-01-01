@@ -10,7 +10,8 @@
         // USB
         "source=/dev/bus/usb,target=/dev/bus/usb,type=bind,consistency=cached",
         // Wayland Display
-        "source=${env:XDG_RUNTIME_DIR}/${env:WAYLAND_DISPLAY},target=/tmp/${env:WAYLAND_DISPLAY},type=bind,consistency=cached""source=/dev/dri,target=/dev/dri,type=bind,consistency=cached",
+        "source=${env:XDG_RUNTIME_DIR}/${env:WAYLAND_DISPLAY},target=/tmp/${env:WAYLAND_DISPLAY},type=bind,consistency=cached",
+        "source=/dev/dri,target=/dev/dri,type=bind,consistency=cached"
     ],
     "runArgs": [
         "--privileged",
@@ -26,11 +27,15 @@
                     "editor.defaultFormatter": "ms-vscode.cpptools"
                 },
                 "editor.formatOnSave": true,
-                "cmake.configureOnOpen": false
+                "cmake.configureOnOpen": false,
+                // CAD scripts in mechanical/ run in the build123d environment
+                "python.defaultInterpreterPath": "/opt/cad/bin/python"
             },
             "extensions": [
                 "benkosoftware.plantumlviewer",
+                "bernhard-42.ocp-cad-viewer",
                 "espressif.esp-idf-extension",
+                "ms-python.python",
                 "ms-vscode.cpptools-extension-pack"
             ]
         }
