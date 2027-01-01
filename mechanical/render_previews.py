@@ -178,26 +178,14 @@ def render(items, path, direction, up=(0, 0, 1), extra=()):
 ORANGE, WHITE = (0.82, 0.47, 0.22), (0.93, 0.93, 0.93)
 
 
-def pcb_colour(name):
-    if name == "tv_slider_PCB":
-        return (0.1, 0.35, 0.2)
-    if "Phoenix" in name:
-        return (0.2, 0.55, 0.3)
-    if "ESP32" in name:
-        return (0.3, 0.3, 0.34)
-    return (0.7, 0.7, 0.7)
-
-
 def enclosure_views(pcb_step=None):
     out = enclosure.OUT
     bottom, top = enclosure.make_bottom(), enclosure.make_top()
     items = [(bottom, ORANGE, 1.0, 0.03)]
     if pcb_step:
-        import check_fit
-        _, parts = check_fit.load_parts(pcb_step, enclosure.Z_LEDGE)
-        # the silkscreen and solder mask layers only clutter the edges
-        items += [(s, pcb_colour(n), 1.0, 0.05) for n, s in parts
-                  if "silkscreen" not in n and "soldermask" not in n]
+        import pcb_colours
+        pcb = pcb_colours.load(pcb_step, enclosure.Z_LEDGE)
+        items += [(s, tuple(s.color)[:3], 1.0, 0.05) for part in pcb.children for s in part.children]
     render(items + [(top, WHITE, 1.0, 0.03)], out / "enclosure_closed.png",
            direction=(-1.0, 1.3, -1.3), extra=[label_actor()])
     lift = 35

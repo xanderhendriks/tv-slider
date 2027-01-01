@@ -82,11 +82,16 @@ def rsvg(*args, svg=None):
     subprocess.run(["rsvg-convert", *map(str, args)], input=svg.encode() if svg else None, check=True)
 
 
+def picture(path, background="none"):
+    """The label by itself as a PNG at PNG_DPI."""
+    rsvg("-d", PNG_DPI, "-p", PNG_DPI, "-b", background, "-o", path, LABEL)
+
+
 def main():
     OUT.mkdir(exist_ok=True)
     body, box = read_label()
     rsvg("-f", "pdf", "-o", OUT / "enclosure_label.pdf", svg=sheet(body, box))
-    rsvg("-d", PNG_DPI, "-p", PNG_DPI, "-o", OUT / "enclosure_label.png", LABEL)
+    picture(OUT / "enclosure_label.png")
     print(f"label {box[2]:g} x {box[3]:g} mm -> {OUT / 'enclosure_label.pdf'}")
 
 

@@ -26,6 +26,7 @@ Run:  python enclosure.py [path/to/tv_slider.step]
 """
 
 import sys
+import tempfile
 from pathlib import Path
 
 from build123d import *
@@ -344,19 +345,41 @@ def summary(bottom: Part, top: Part):
         print(f"{name:8s}: {part.volume / 1000:.3f} cm3, {len(part.solids())} solid(s), valid: {part.is_valid}")
 
 
+def view(bottom: Part, top: Part, pcb_step=None):
+    """Show the parts in OCP CAD Viewer: the lid with its label, and the PCB in colour."""
+    try:
+        from ocp_vscode import Collapse, ImageFace, show
+    except ImportError:
+        print("ocp_vscode not installed; skipping the viewer (pip install ocp_vscode)")
+        return
+    lid = {"top": top}
+    try:
+        import print_label
+        _, (x, y, _, _) = print_label.read_label()
+        # placed by its upper left corner; KiCad's y points down
+        with tempfile.TemporaryDirectory() as folder:
+            picture = Path(folder) / "label.png"
+            print_label.picture(picture, "white")     # the viewer shows transparent as black
+            lid["label"] = ImageFace(str(picture), scale=25.4 / print_label.PNG_DPI,
+                                     location=Location((x, -y, Z_TOP + 0.05)), name="label")
+    except FileNotFoundError:
+        print("rsvg-convert not installed; showing the lid without its label (apt install librsvg2-bin)")
+    shown, names = [bottom, lid], ["bottom", "lid"]
+    if pcb_step:
+        import pcb_colours
+        shown.append(pcb_colours.load(pcb_step, Z_LEDGE))
+        names.append("pcb")
+    show(*shown, names=names, collapse=Collapse.ROOT)
+
+
 if __name__ == "__main__":
     bottom, top = make_bottom(), make_top()
     summary(bottom, top)
     export(bottom, top)
     print("written to", OUT)
-    shown, ok = [bottom, top], True
-    if len(sys.argv) > 1:
+    pcb_step, ok = (sys.argv[1] if len(sys.argv) > 1 else None), True
+    if pcb_step:
         import check_fit
-        pcb, ok = check_fit.run(sys.argv[1], bottom, top, sys.modules[__name__])
-        shown.append(pcb)
-    try:
-        from ocp_vscode import show
-        show(*shown)
-    except ImportError:
-        print("ocp_vscode not installed; skipping the viewer (pip install ocp_vscode)")
+        ok = check_fit.run(pcb_step, bottom, top, sys.modules[__name__])
+    view(bottom, top, pcb_step)
     sys.exit(0 if ok else 1)

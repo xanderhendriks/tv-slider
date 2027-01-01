@@ -100,8 +100,8 @@ def columns(parts, enclosure) -> list:
     return out
 
 
-def run(step_path, bottom: Part, top: Part, m):
-    """Print the fit report; returns (pcb, ok)."""
+def run(step_path, bottom: Part, top: Part, m) -> bool:
+    """Print the fit report; returns whether everything passed."""
     bottom_, top_ = bottom.solids()[0], top.solids()[0]
     seat = m.Z_LEDGE
     pcb, parts = load_parts(step_path, seat)
@@ -134,7 +134,7 @@ def run(step_path, bottom: Part, top: Part, m):
 
     ok &= assembly_path(parts, in_bottom, in_top, bottom_, top_, m)
     print("\nFIT CHECK " + ("PASSED" if ok else "FAILED"))
-    return Compound(label="pcb", children=[s for _, s in parts]), ok
+    return ok
 
 
 def assembly_path(parts, in_bottom, in_top, bottom, top, m) -> bool:
