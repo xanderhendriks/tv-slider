@@ -5,7 +5,7 @@ include($ENV{IDF_PATH}/tools/cmake/project.cmake)
 # Firmware version.
 # A release build gets it from FW_VERSION, which the firmware workflow sets from
 # the fw-v* tag being released. Any other build derives it from the nearest
-# fw-v* tag; the tags of the other parts of this repository (pcb-v*)
+# fw-v* tag; the tags of the other parts of this repository (pcb-v*, mech-v*)
 # are ignored.
 if(NOT "$ENV{FW_VERSION}" STREQUAL "")
     set(PROJECT_VER "$ENV{FW_VERSION}")
