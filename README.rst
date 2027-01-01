@@ -33,5 +33,4 @@ The device listens to the MQTT broker as specified in the TvSliderMqtt class wit
 
 Usage
 -----
-This may not fit in the ESP32-C6 flash in which case the webpage will no longer be accessible.
-The webpage can be access at the following url: `tv-slider:5000 <http://tv-slider:5000>`_
+The webpage can be accessed at the following url: tv-slider-<last 3 bytes of MAC address>
